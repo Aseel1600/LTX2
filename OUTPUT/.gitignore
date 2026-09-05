@@ -1,0 +1,7 @@
+# Generated commercial artefacts are runtime outputs (see AGENT_EXECUTION_SPEC.md — "Separation of concerns").
+*.pdf
+*.png
+*.jpg
+_draft/
+previews/
+__pycache__/
