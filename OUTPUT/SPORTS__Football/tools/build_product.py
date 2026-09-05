@@ -107,6 +107,35 @@ def load_rgb(path: Path, max_width: int | None = None) -> Image.Image:
     return im
 
 
+A4_RATIO = 297 / 210
+
+
+def normalise_reference(path: Path, max_width: int = 1100, pad_frac: float = 0.02) -> Image.Image:
+    """Trim near-white borders, then letterbox onto a white A4-landscape canvas.
+
+    The image-edited coloured versions come back in slightly different aspect ratios;
+    this guarantees ten identical, uncropped cells on the reference sheet.
+    """
+    im = load_rgb(path)
+    g = np.asarray(im.convert("L"))
+    ink = g < 235
+    rows, cols = np.where(ink.any(axis=1))[0], np.where(ink.any(axis=0))[0]
+    if len(rows) and len(cols):
+        pad = int(max(im.size) * pad_frac)
+        box = (max(cols[0] - pad, 0), max(rows[0] - pad, 0),
+               min(cols[-1] + pad + 1, im.width), min(rows[-1] + pad + 1, im.height))
+        im = im.crop(box)
+    if im.width / im.height >= A4_RATIO:
+        cw, ch = im.width, round(im.width / A4_RATIO)
+    else:
+        cw, ch = round(im.height * A4_RATIO), im.height
+    canvas_im = Image.new("RGB", (cw, ch), "white")
+    canvas_im.paste(im, ((cw - im.width) // 2, (ch - im.height) // 2))
+    if canvas_im.width > max_width:
+        canvas_im = canvas_im.resize((max_width, round(max_width / A4_RATIO)), Image.LANCZOS)
+    return canvas_im
+
+
 def fit(iw: float, ih: float, bw: float, bh: float) -> tuple[float, float]:
     s = min(bw / iw, bh / ih)
     return iw * s, ih * s
@@ -255,6 +284,30 @@ def draw_star(c: canvas.Canvas, cx: float, cy: float, r: float) -> None:
     c.drawPath(p, stroke=0, fill=1)
 
 
+def draw_outlined_text(c: canvas.Canvas, x: float, y: float, text: str, font: str, size: float,
+                       fill, stroke=white, stroke_w: float = 3.0, align: str = "center") -> None:
+    """Text with a soft white halo so it stays legible over illustration."""
+    w = pdfmetrics.stringWidth(text, font, size)
+    x0 = {"center": x - w / 2, "left": x, "right": x - w}[align]
+    c.saveState()
+    c.setLineJoin(1)
+    c.setLineWidth(stroke_w)
+    c.setStrokeColor(stroke)
+    c.setFillColor(stroke)
+    t = c.beginText(x0, y)
+    t.setFont(font, size)
+    t.setTextRenderMode(2)  # fill + stroke -> halo
+    t.textOut(text)
+    c.drawText(t)
+    c.setFillColor(fill)
+    t = c.beginText(x0, y)
+    t.setFont(font, size)
+    t.setTextRenderMode(0)
+    t.textOut(text)
+    c.drawText(t)
+    c.restoreState()
+
+
 def set_metadata(c: canvas.Canvas, title: str) -> None:
     c.setTitle(title)
     c.setAuthor(spec.AUTHOR)
@@ -268,54 +321,54 @@ def draw_cover(c: canvas.Canvas, art: Path | None) -> None:
         draw_image_cover(c, load_rgb(art), 0, 0, PAGE_W, PAGE_H)
     else:
         draw_vector_backdrop(c)
-    # title panel (inside safe margins)
-    pw, ph = 196 * mm, 74 * mm
-    px, py = (PAGE_W - pw) / 2, PAGE_H - 16 * mm - ph
+    top = PAGE_H - 14 * mm
+    # brand badge (top-left) and author credit (top-right) — both inside the safe area
+    draw_badge(c, 14 * mm, top - 12 * mm)
+    label = f"By {spec.AUTHOR}"
+    lw = pdfmetrics.stringWidth(label, F["bold"], 13) + 14 * mm
     c.setFillColor(PANEL)
-    c.setStrokeColor(Color(1, 1, 1, alpha=0.9))
-    c.roundRect(px, py, pw, ph, 9 * mm, stroke=0, fill=1)
-    c.setStrokeColor(GREEN)
-    c.setLineWidth(1.6)
-    c.roundRect(px + 3 * mm, py + 3 * mm, pw - 6 * mm, ph - 6 * mm, 7 * mm, stroke=1, fill=0)
-    # kicker
-    c.setFillColor(GREEN_DARK)
-    t = c.beginText()
-    t.setFont(F["display"], 17)
-    t.setCharSpace(4)
+    c.roundRect(PAGE_W - 14 * mm - lw, top - 11 * mm, lw, 11 * mm, 5.5 * mm, stroke=0, fill=1)
+    c.setFillColor(NAVY)
+    c.setFont(F["bold"], 13)
+    c.drawCentredString(PAGE_W - 14 * mm - lw / 2, top - 7.4 * mm, label)
+    # kicker pill: main category
     kicker = spec.MAIN_CATEGORY.upper()
-    kw = pdfmetrics.stringWidth(kicker, F["display"], 17) + 4 * (len(kicker) - 1)
-    t.setTextOrigin(PAGE_W / 2 - kw / 2, py + ph - 17 * mm)
+    c.saveState()
+    c.setFont(F["display"], 14)
+    kw = pdfmetrics.stringWidth(kicker, F["display"], 14) + 3.5 * (len(kicker) - 1)
+    px, py, pw, ph = PAGE_W / 2 - kw / 2 - 6 * mm, top - 11 * mm, kw + 12 * mm, 10 * mm
+    c.setFillColor(GREEN_DARK)
+    c.roundRect(px, py, pw, ph, 5 * mm, stroke=0, fill=1)
+    c.setFillColor(white)
+    t = c.beginText()
+    t.setFont(F["display"], 14)
+    t.setCharSpace(3.5)
+    t.setTextOrigin(PAGE_W / 2 - kw / 2, py + 3.1 * mm)
     t.textOut(kicker)
     c.drawText(t)
-    # title with soft shadow
+    c.restoreState()  # restores char spacing (text state persists across text objects otherwise)
+    # main title over the sky, with white halo + soft green drop shadow
     title = spec.SUBCATEGORY.upper()
-    size = 66
-    while pdfmetrics.stringWidth(title, F["display"], size) > pw - 30 * mm:
+    size = 78
+    while pdfmetrics.stringWidth(title, F["display"], size) > PAGE_W - 60 * mm:
         size -= 2
-    ty = py + ph - 41 * mm
+    ty = top - 33 * mm
+    c.saveState()
+    c.setFillColor(Color(0.11, 0.43, 0.21, alpha=0.55))
     c.setFont(F["display"], size)
-    c.setFillColor(GREEN)
-    c.drawCentredString(PAGE_W / 2 + 1.2 * mm, ty - 1.2 * mm, title)
-    c.setFillColor(NAVY)
-    c.drawCentredString(PAGE_W / 2, ty, title)
+    c.drawCentredString(PAGE_W / 2 + 1.6 * mm, ty - 1.8 * mm, title)
+    c.restoreState()
+    draw_outlined_text(c, PAGE_W / 2, ty, title, F["display"], size, NAVY, stroke_w=4.5)
     # subtitle
-    c.setFillColor(ORANGE)
-    c.setFont(F["display"], 27)
-    c.drawCentredString(PAGE_W / 2, py + ph - 55 * mm, "Coloring Book")
-    c.setFillColor(GRAY)
-    c.setFont(F["bold"], 10.5)
-    c.drawCentredString(PAGE_W / 2, py + 8 * mm, f"{spec.COLORING_PAGES} coloring pages inside")
-    # brand badge
-    draw_badge(c, 14 * mm, PAGE_H - 14 * mm - 12 * mm)
-    # author pill
-    label = f"By {spec.AUTHOR}"
-    lw = pdfmetrics.stringWidth(label, F["bold"], 15) + 18 * mm
-    lx, ly = (PAGE_W - lw) / 2, 16 * mm
+    draw_outlined_text(c, PAGE_W / 2, ty - 13 * mm, "Coloring Book", F["display"], 30, ORANGE, stroke_w=4.0)
+    # small info pill
+    info = f"{spec.COLORING_PAGES} coloring pages inside"
+    iw = pdfmetrics.stringWidth(info, F["bold"], 9.5) + 10 * mm
     c.setFillColor(PANEL)
-    c.roundRect(lx, ly, lw, 13 * mm, 6.5 * mm, stroke=0, fill=1)
-    c.setFillColor(NAVY)
-    c.setFont(F["bold"], 15)
-    c.drawCentredString(PAGE_W / 2, ly + 4.4 * mm, label)
+    c.roundRect(PAGE_W / 2 - iw / 2, ty - 22 * mm, iw, 7 * mm, 3.5 * mm, stroke=0, fill=1)
+    c.setFillColor(GREEN_DARK)
+    c.setFont(F["bold"], 9.5)
+    c.drawCentredString(PAGE_W / 2, ty - 19.7 * mm, info)
 
 
 def draw_coloring_page(c: canvas.Canvas, index: int, img: Image.Image) -> None:
@@ -346,9 +399,9 @@ def draw_closing(c: canvas.Canvas, art: Path | None) -> None:
         draw_image_cover(c, load_rgb(art), 0, 0, PAGE_W, PAGE_H)
     else:
         draw_vector_backdrop(c, confetti=True)
-    pw, ph = 190 * mm, 104 * mm
-    px, py = (PAGE_W - pw) / 2, (PAGE_H - ph) / 2 + 4 * mm
-    c.setFillColor(PANEL)
+    pw, ph = 176 * mm, 100 * mm
+    px, py = (PAGE_W - pw) / 2, (PAGE_H - ph) / 2 + 6 * mm
+    c.setFillColor(Color(1, 1, 1, alpha=0.72))
     c.roundRect(px, py, pw, ph, 9 * mm, stroke=0, fill=1)
     c.setStrokeColor(GREEN)
     c.setLineWidth(1.6)
@@ -656,7 +709,7 @@ def build(out_dir: Path, draft: bool) -> None:
 
     # -- 02 reference sheet
     pdf2 = out_dir / "02_COLORING_REFERENCE.pdf"
-    ref_images = [load_rgb(p if p.exists() else coloring[i], max_width=1100) for i, p in enumerate(colored)]
+    ref_images = [normalise_reference(p if p.exists() else coloring[i]) for i, p in enumerate(colored)]
     c = canvas.Canvas(str(pdf2), pagesize=(PAGE_W, PAGE_H))
     set_metadata(c, f"{spec.SUBCATEGORY} Coloring Reference (2×5) — {spec.BRAND}")
     draw_reference_sheet(c, ref_images)
