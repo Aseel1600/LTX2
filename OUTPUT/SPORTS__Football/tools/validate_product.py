@@ -150,11 +150,19 @@ def main() -> int:
                     order_ok = False
                     print(f"      cell {idx}: label words {words[:6]}")
             gate(order_ok, "reference cells are labelled 01–10 in reading order")
-            # colourfulness: reference images should be coloured, not line art
-            pix = page.get_pixmap(dpi=30, alpha=False)
+            # colourfulness: every one of the ten cells must be a coloured illustration, not line art
+            dpi = 60
+            pix = page.get_pixmap(dpi=dpi, alpha=False)
             rgb = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3).astype(int)
-            sat_frac = ((rgb.max(2) - rgb.min(2)) > 40).mean()
-            gate(sat_frac > 0.15, f"reference sheet is coloured ({sat_frac:.0%} of the page is saturated)")
+            sat = (rgb.max(2) - rgb.min(2)) > 40
+            k = dpi / 72.0
+            per_cell = []
+            for r in ordered:
+                cell = sat[int(r.y0 * k):int(r.y1 * k), int(r.x0 * k):int(r.x1 * k)]
+                per_cell.append(float(cell.mean()) if cell.size else 0.0)
+            uncoloured = [i + 1 for i, f in enumerate(per_cell) if f < 0.25]
+            gate(not uncoloured, "all 10 reference cells are coloured illustrations (min "
+                 f"{min(per_cell):.0%} saturated pixels per cell)" + (f" (uncoloured: {uncoloured})" if uncoloured else ""))
 
     # -- print guide content
     guide = docs.get("03_PRINT_GUIDE.pdf")

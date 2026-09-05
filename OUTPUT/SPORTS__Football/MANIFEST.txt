@@ -1,0 +1,14 @@
+# RAXE coloring product — SPORTS / Football — Assil_Muh
+# 01_COLORING_BOOK.pdf: page 1 = cover, pages 2-11 = coloring pages 1-10, page 12 = closing
+# 02_COLORING_REFERENCE.pdf: one page, 2 columns x 5 rows, cells in the same order
+# 03_PRINT_GUIDE.pdf: one page
+01 -> coloring_01
+02 -> coloring_02
+03 -> coloring_03
+04 -> coloring_04
+05 -> coloring_05
+06 -> coloring_06
+07 -> coloring_07
+08 -> coloring_08
+09 -> coloring_09
+10 -> coloring_10

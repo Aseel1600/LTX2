@@ -33,6 +33,15 @@ OUTPUT/SPORTS__Football/
 └── fonts/                     Fredoka One (OFL) display font + DejaVu Sans body font
 ```
 
+## Validation status (final build)
+
+`tools/validate_product.py` → **32/32 quality gates passed**: 3 PDFs open · 12 / 1 / 1 pages ·
+every page A4 Landscape (841.89 × 595.28 pt) · no blank pages · cover / closing detected · coloring
+pages 1–10 in order · no duplicate pages · one artwork per page · no art within 8 mm of the trim edge ·
+coloring pages black-and-white only · reference sheet exactly 2 × 5, identical cells, no overlap, no
+cropping, labelled 01–10 in reading order, every cell coloured · print guide covers A4 / Landscape /
+100 % / one page per sheet / single-sided / assembly · manifest correct.
+
 ## Rebuild
 
 ```bash

@@ -19,6 +19,7 @@ Outputs:
 from __future__ import annotations
 
 import argparse
+import io
 import math
 import sys
 from pathlib import Path
@@ -136,6 +137,17 @@ def normalise_reference(path: Path, max_width: int = 1100, pad_frac: float = 0.0
     return canvas_im
 
 
+def jpeg_reader(im: Image.Image, quality: int = 92) -> ImageReader:
+    """Embed RGB artwork as a JPEG stream (DCT) instead of raw Flate — much smaller PDFs.
+
+    Line art is NOT routed through here: it stays lossless 8-bit grey so edges remain crisp.
+    """
+    buf = io.BytesIO()
+    im.convert("RGB").save(buf, format="JPEG", quality=quality, optimize=True, subsampling=0)
+    buf.seek(0)
+    return ImageReader(buf)
+
+
 def fit(iw: float, ih: float, bw: float, bh: float) -> tuple[float, float]:
     s = min(bw / iw, bh / ih)
     return iw * s, ih * s
@@ -153,7 +165,7 @@ def draw_image_cover(c: canvas.Canvas, im: Image.Image, x: float, y: float, w: f
     else:
         p.rect(x, y, w, h)
     c.clipPath(p, stroke=0, fill=0)
-    c.drawImage(ImageReader(im), x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
+    c.drawImage(jpeg_reader(im), x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
     c.restoreState()
 
 
@@ -651,7 +663,7 @@ def draw_reference_sheet(c: canvas.Canvas, images: list[Image.Image]) -> list[tu
         p = c.beginPath()
         p.roundRect(ix, iy, iw, ih, 1.5 * mm)
         c.clipPath(p, stroke=0, fill=0)
-        c.drawImage(ImageReader(im), ix, iy, iw, ih)
+        c.drawImage(jpeg_reader(im), ix, iy, iw, ih)
         c.restoreState()
         c.setStrokeColor(GRAY_LIGHT)
         c.setLineWidth(0.6)
